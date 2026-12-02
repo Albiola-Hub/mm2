@@ -1,0 +1,1113 @@
+--[[
+	MM2 Auto Skin (no GUI)
+	Pag-execute: auto-equip agad yung Gingerscope (Gun) at Turkey (Knife).
+	Walang GUI, walang Changer page, walang ibang skins/features.
+
+	Client-side / visual-only: ikaw lang nakakakita.
+	Embedded skins: Turkey2023 knife + Gingerscope gun.
+]]
+
+local SKINS_DB_JSON = [===[{"Turkey2023":{"t":"Knife","r":"Godly","nm":"Turkey","img":"rbxassetid://15413162319","src":"live","d":{"c":"Part","n":"KnifeDisplay","p":{"Reflectance":0,"Color":["C",0.63922,0.63529,0.64706],"Transparency":0,"Shape":["E","PartType","Block"],"Material":["E","Material","Plastic"],"CastShadow":true,"Size":["V",1.099,2.812,1.072]},"k":[{"c":"SpecialMesh","n":"Mesh","p":{"Offset":["V",0,0,0],"VertexColor":["V",1,1,1],"MeshType":["E","MeshType","FileMesh"],"Scale":["V",0.056,0.056,0.056],"MeshId":"rbxassetid://15320557481","TextureId":"rbxassetid://15320558272"}},{"c":"Part","n":"BiteLoad","p":{"Reflectance":0,"Color":["C",0.63922,0.63529,0.64706],"Transparency":0.999,"Shape":["E","PartType","Block"],"Material":["E","Material","Plastic"],"CastShadow":true,"Size":["V",1.099,2.812,1.072]},"r":[0,0,0,1,0,0,0,1,0,0,0,1],"k":[{"c":"SpecialMesh","n":"Mesh","p":{"Offset":["V",0,0,0],"VertexColor":["V",1,1,1],"MeshType":["E","MeshType","FileMesh"],"Scale":["V",0.056,0.056,0.056],"MeshId":"rbxassetid://15414904040","TextureId":"rbxassetid://15414905407"}}]}]}},"Gingerscope":{"t":"Gun","r":"Ancient","nm":"Gingerscope","img":"http://www.roblox.com/Thumbs/Asset.ashx?format=png&width=250&height=250&assetId=15666596216","src":"live","d":{"c":"MeshPart","n":"GunDisplay","p":{"Reflectance":0,"Color":["C",0.56078,0.13333,0.13333],"TextureID":"rbxassetid://15409041564","Transparency":0,"MeshId":"rbxassetid://15374602183","DoubleSided":false,"Material":["E","Material","Brick"],"CastShadow":true,"Size":["V",0.2697,1.25815,4.20871]},"k":[{"c":"Beam","n":"CustomBeam","p":{"FaceCamera":false,"Color":["CS",[0,1,1,1],[1,1,1,1]],"ZOffset":0,"LightInfluence":0,"Width0":1,"Width1":1,"Brightness":1.555,"TextureMode":["E","TextureMode","Wrap"],"Texture":"rbxassetid://15374653796","Enabled":true,"TextureSpeed":0,"Transparency":["NS",[0,0,0],[1,0,0]],"TextureLength":1.5,"LightEmission":1,"CurveSize1":0,"Segments":10,"CurveSize0":0}},{"c":"MeshPart","n":"Scope","p":{"Reflectance":1,"Color":["C",0.50588,0.7098,0.8],"TextureID":"","Transparency":0.35,"MeshId":"rbxassetid://15374679651","DoubleSided":false,"Material":["E","Material","Glass"],"CastShadow":true,"Size":["V",0.18712,0.18712,1.41355]},"r":[-1e-05,0.48312,0.20728,1,0,0,0,1,0,0,0,1]}]},"a1":[0.1299,0,0.075,1,0,0,0,0.70713,0.70708,0,-0.70708,0.70713],"sounds":[{"n":"Gunshot","p":{"PlaybackSpeed":1,"PlayOnRemove":false,"RollOffMaxDistance":10000,"Volume":1,"SoundId":"rbxassetid://15666290706","Looped":false,"RollOffMode":["E","RollOffMode","Inverse"],"RollOffMinDistance":10}}],"g":[0,-0.4,0.9,1,0,0,0,1,0,0,0,1],"hold":"rbxassetid://15666234025"}}]===]
+
+local SkinModel = {}
+
+function SkinModel.decode(environment, value)
+	if type(value) ~= "table" then return value end
+	local kind = value[1]
+	if kind == "V" then return environment.Vector3.new(value[2], value[3], value[4]) end
+	if kind == "C" then return environment.Color3.new(value[2], value[3], value[4]) end
+	if kind == "F" then return environment.CFrame.new(table.unpack(value, 2, 13)) end
+	if kind == "NR" then return environment.NumberRange.new(value[2], value[3]) end
+	if kind == "E" then
+		local ok, item = pcall(function() return environment.Enum[value[2]][value[3]] end)
+		return ok and item or nil
+	end
+	if kind == "CS" then
+		local points = {}
+		for index = 2, #value do
+			local point = value[index]
+			table.insert(points, environment.ColorSequenceKeypoint.new(point[1], environment.Color3.new(point[2], point[3], point[4])))
+		end
+		local ok, sequence = pcall(environment.ColorSequence.new, points)
+		return ok and sequence or nil
+	end
+	if kind == "NS" then
+		local points = {}
+		for index = 2, #value do
+			local point = value[index]
+			table.insert(points, environment.NumberSequenceKeypoint.new(point[1], point[2], point[3] or 0))
+		end
+		local ok, sequence = pcall(environment.NumberSequence.new, points)
+		return ok and sequence or nil
+	end
+	return nil
+end
+
+function SkinModel.frame(environment, values)
+	return environment.CFrame.new(table.unpack(values, 1, 12))
+end
+
+function SkinModel.mesh(state, meshId)
+	if state.meshes[meshId] then return state.meshes[meshId]:Clone() end
+	while state.loading[meshId] do state.context.environment.task.wait() end
+	if state.meshes[meshId] then return state.meshes[meshId]:Clone() end
+
+	state.loading[meshId] = true
+	local environment = state.context.environment
+	local ok, result = pcall(function()
+		return state.context.insertService:CreateMeshPartAsync(meshId, environment.Enum.CollisionFidelity.Box, environment.Enum.RenderFidelity.Automatic)
+	end)
+	state.loading[meshId] = nil
+	if not ok or not result then return nil end
+	state.meshes[meshId] = result
+	return result:Clone()
+end
+
+function SkinModel.node(state, data, root, references, unresolved, options)
+	if options and options.skip and options.skip(data) then return nil end
+	local context, environment = state.context, state.context.environment
+	local object
+	if data.c == "MeshPart" then
+		object = SkinModel.mesh(state, data.p.MeshId or "")
+		if not object then object = environment.Instance.new("Part"); object.Transparency = 1 end
+	end
+	if not object then
+		local ok, created = pcall(environment.Instance.new, data.c)
+		if not ok or not created then return nil end
+		object = created
+	end
+	object.Name = data.n
+	for property, value in data.p or {} do
+		if property == "MeshId" and data.c == "MeshPart" then continue end
+		if type(value) == "table" and value[1] == "R" then
+			table.insert(unresolved, {object, property, value[2]})
+			continue
+		end
+		local decoded = SkinModel.decode(environment, value)
+		if decoded ~= nil then pcall(function() object[property] = decoded end) end
+	end
+	if data.i then references[data.i] = object end
+	if object:IsA("BasePart") then
+		object.Anchored, object.CanCollide, object.CanQuery, object.CanTouch, object.Massless = false, false, false, false, true
+		pcall(function() object.AudioCanCollide = false end)
+		if root and data.r then
+			local weld = environment.Instance.new("Weld")
+			weld.Name, weld.Part0, weld.Part1, weld.C0, weld.Parent = "PW", root, object, SkinModel.frame(environment, data.r), object
+		end
+	end
+	for key, value in data.a or {} do pcall(object.SetAttribute, object, key, SkinModel.decode(environment, value)) end
+	for _, tag in data.t or {} do pcall(context.collection.AddTag, context.collection, object, tag) end
+	local parentRoot = root or object
+	for _, child in data.k or {} do
+		local built = SkinModel.node(state, child, parentRoot, references, unresolved, options)
+		if built then built.Parent = object end
+	end
+	return object
+end
+
+function SkinModel.build(state, data, options)
+	local references, unresolved = {}, {}
+	local root = SkinModel.node(state, data, nil, references, unresolved, options)
+	if not root then return nil end
+	for _, reference in unresolved do
+		local target = references[reference[3]]
+		if target then pcall(function() reference[1][reference[2]] = target end) end
+	end
+	return root
+end
+
+-- Simplified effect-class helper: only classes needed to hide/restore weapon visuals.
+local function isVisualEffect(object)
+	return object:IsA("ParticleEmitter") or object:IsA("Fire") or object:IsA("Smoke")
+		or object:IsA("Sparkles") or object:IsA("Light") or object:IsA("Beam")
+		or object:IsA("Trail") or object:IsA("Highlight")
+end
+
+local WeaponSkins = {}
+local SKIN_EFFECTS = {ParticleEmitter = true, Fire = true, Smoke = true, Sparkles = true, PointLight = true, SpotLight = true, SurfaceLight = true}
+
+function WeaponSkins.toolType(state, tool)
+	if not tool:IsA("Tool") then return nil end
+	if tool.Name == "Gun" or state.context.collection:HasTag(tool, "Weapon_Gun") then return "Gun" end
+	if tool.Name == "Knife" or state.context.collection:HasTag(tool, "Weapon_Knife") then return "Knife" end
+	return nil
+end
+
+function WeaponSkins.disconnect(entry)
+	for _, connection in entry.connections do pcall(function() connection:Disconnect() end) end
+	if entry.track then pcall(function() entry.track:Stop(0) end) end
+	if entry.visual then pcall(function() entry.visual:Destroy() end) end
+	if entry.beam then pcall(function() entry.beam:Destroy() end) end
+	for _, saved in entry.restore do
+		pcall(function()
+			if saved[4] then saved[1]:SetAttribute(saved[2], saved[3]); return end
+			saved[1][saved[2]] = saved[3]
+		end)
+	end
+end
+
+function WeaponSkins.clearDisplay(state, kind)
+	state.displayTokens[kind] = (state.displayTokens[kind] or 0) + 1
+	local entry = state.displays[kind]
+	if not entry then return end
+	state.displays[kind] = nil
+	WeaponSkins.disconnect(entry)
+end
+
+function WeaponSkins.hide(state, entry, object, keepHidden)
+	local function set(property, value)
+		table.insert(entry.restore, {object, property, object[property]})
+		object[property] = value
+	end
+	if object:IsA("BasePart") then
+		set("LocalTransparencyModifier", 1)
+		if keepHidden then
+			table.insert(entry.connections, state.context.connect(object:GetPropertyChangedSignal("LocalTransparencyModifier"), function()
+				if object.LocalTransparencyModifier ~= 1 then object.LocalTransparencyModifier = 1 end
+			end))
+		end
+	end
+	if object:IsA("Decal") or object:IsA("Texture") then set("Transparency", 1) end
+	if (object:IsA("ParticleEmitter") or object:IsA("Fire") or object:IsA("Smoke") or object:IsA("Sparkles")
+		or object:IsA("Light") or object:IsA("Trail") or object:IsA("Highlight")) and not object:IsA("Beam") then set("Enabled", false) end
+end
+
+function WeaponSkins.copyEffects(state, from, to, realName)
+	local existing = {}
+	local original = state.DB[realName]
+	local function collect(data)
+		if not data then return end
+		if SKIN_EFFECTS[data.c] then existing[data.c .. "|" .. data.n] = true end
+		for _, child in data.k or {} do collect(child) end
+	end
+	if original then collect(original.d); collect(original.h) end
+	for _, child in from:GetChildren() do
+		if not SKIN_EFFECTS[child.ClassName] or existing[child.ClassName .. "|" .. child.Name] then continue end
+		if child:GetAttribute("PulseFx") or child:GetAttribute("PulseFX") then continue end
+		local copy = child:Clone()
+		copy:SetAttribute("PulseFx", true)
+		copy.Parent = to
+	end
+end
+
+function WeaponSkins.restoreVisual(visual)
+	local objects = visual:GetDescendants()
+	table.insert(objects, visual)
+	for _, object in objects do
+		local transparency, enabled = object:GetAttribute("PulseBase"), object:GetAttribute("PulseOn")
+		if transparency ~= nil then object.Transparency = transparency end
+		if enabled ~= nil then object.Enabled = enabled end
+	end
+end
+
+function WeaponSkins.attachDual(state, entry, dual)
+	if not dual:IsA("BasePart") or dual:GetAttribute("PulseDual") or not entry.visual then return end
+	dual:SetAttribute("PulseDual", true)
+	local visual = entry.visual:Clone()
+	local weld = visual:FindFirstChild("PulseGrip")
+	if weld then weld.Part0 = dual end
+	WeaponSkins.restoreVisual(visual)
+	visual.CFrame = dual.CFrame * (weld and weld.C0 or state.context.environment.CFrame.identity)
+	WeaponSkins.hide(state, entry, dual, true)
+	for _, object in dual:GetDescendants() do WeaponSkins.hide(state, entry, object, object:IsA("BasePart")) end
+	visual.Parent = dual
+	table.insert(entry.restore, {visual, "Parent", nil})
+	table.insert(entry.restore, {dual, "PulseDual", nil, true})
+end
+
+function WeaponSkins.hideLinked(state, entry, part)
+	if not part:IsA("BasePart") or part.Name ~= "Handle" then return end
+	local constraint = part:FindFirstChild("VisualConstraint")
+	if not constraint or not constraint:IsA("RigidConstraint") or not constraint.Attachment0 or constraint.Attachment0.Parent ~= entry.handle then return end
+	part.LocalTransparencyModifier = 1
+	table.insert(entry.connections, state.context.connect(part:GetPropertyChangedSignal("LocalTransparencyModifier"), function()
+		if part.LocalTransparencyModifier ~= 1 then part.LocalTransparencyModifier = 1 end
+	end))
+	for _, object in part:GetDescendants() do
+		if isVisualEffect(object) then
+			table.insert(entry.restore, {object, "Enabled", object.Enabled})
+			object.Enabled = false
+			continue
+		end
+		if object:IsA("Decal") or object:IsA("Texture") then object.LocalTransparencyModifier = 1 end
+	end
+end
+
+function WeaponSkins.mountFrame(state, kind, player)
+	local character = (player or state.context.player).Character
+	local reference = character and character:FindFirstChild("DisplayRef" .. kind)
+	local display = reference and reference.Value
+	local rigid = display and display:FindFirstChildWhichIsA("RigidConstraint")
+	return rigid and rigid.Attachment1 and rigid.Attachment1.CFrame or nil
+end
+
+local SKIN_SOUND_PROPERTIES = {"SoundId", "Volume", "PlaybackSpeed", "RollOffMaxDistance", "RollOffMinDistance", "RollOffMode", "Looped"}
+
+function WeaponSkins.sound(state, entry, sound, spec)
+	if not sound:IsA("Sound") or entry.sounds[sound] then return end
+	if entry.visual and sound:IsDescendantOf(entry.visual) then return end
+	entry.sounds[sound] = true
+	local values = {}
+	for _, property in SKIN_SOUND_PROPERTIES do
+		if spec.p[property] == nil then continue end
+		local value = SkinModel.decode(state.context.environment, spec.p[property])
+		values[property] = value
+		table.insert(entry.restore, {sound, property, sound[property]})
+		pcall(function() sound[property] = value end)
+	end
+	if values.SoundId then
+		table.insert(entry.connections, state.context.connect(sound:GetPropertyChangedSignal("SoundId"), function()
+			if sound.SoundId == values.SoundId then return end
+			for property, value in values do pcall(function() sound[property] = value end) end
+		end))
+	end
+	for _, effect in spec.fx or {} do
+		local ok, object = pcall(state.context.environment.Instance.new, effect.c)
+		if not ok or not object then continue end
+		for property, value in effect.p or {} do
+			pcall(function() object[property] = SkinModel.decode(state.context.environment, value) end)
+		end
+		object.Name, object.Parent = "PulseFx", sound
+		table.insert(entry.restore, {object, "Parent", nil})
+	end
+end
+
+function WeaponSkins.applySounds(state, entry, tool, skin)
+	local specs = {}
+	for _, spec in skin.sounds or {} do specs[spec.n] = spec end
+	if not next(specs) then return end
+	entry.sounds = {}
+	local function apply(object)
+		local spec = specs[object.Name]
+		if spec then WeaponSkins.sound(state, entry, object, spec) end
+	end
+	for _, object in tool:GetDescendants() do apply(object) end
+	table.insert(entry.connections, state.context.connect(tool.DescendantAdded, apply))
+end
+
+function WeaponSkins.findBeam(node)
+	if not node then return nil end
+	if node.c == "Beam" and node.n == "CustomBeam" then return node end
+	for _, child in node.k or {} do
+		local beam = WeaponSkins.findBeam(child)
+		if beam then return beam end
+	end
+	return nil
+end
+
+function WeaponSkins.applyBeam(state, entry, handle, skin)
+	local previous = handle:FindFirstChild("CustomBeam")
+	local attachment0, attachment1
+	if previous and previous:IsA("Beam") then
+		attachment0, attachment1 = previous.Attachment0, previous.Attachment1
+		table.insert(entry.restore, {previous, "Name", previous.Name})
+		table.insert(entry.restore, {previous, "Enabled", previous.Enabled})
+		previous.Name, previous.Enabled = "CustomBeamOff", false
+	end
+	local data = WeaponSkins.findBeam(skin.h or skin.d) or WeaponSkins.findBeam(skin.d)
+	if not data then return end
+	local beam = SkinModel.build(state.model, data)
+	if not beam then return end
+	if beam:IsA("Beam") then
+		beam.Attachment0, beam.Attachment1 = attachment0, attachment1
+	end
+	beam.Name, beam.Parent, entry.beam = "CustomBeam", handle, beam
+end
+
+function WeaponSkins.updateBackpack(state, oldImage, newImage, name)
+	local playerGui = state.context.player:FindFirstChild("PlayerGui")
+	local backpack = playerGui and playerGui:FindFirstChild("BackpackUI")
+	local frame = backpack and backpack:FindFirstChild("BackpackFrame")
+	if not frame then return end
+	for _, item in frame:GetChildren() do
+		local container = item:FindFirstChild("Container")
+		local icon = container and container:FindFirstChild("ToolIcon")
+		local label = container and container:FindFirstChild("NameLabel")
+		if not icon or not label or icon.Image ~= oldImage then continue end
+		if oldImage == "" and label.Text ~= name then continue end
+		icon.Image, label.Text = newImage, ""
+	end
+end
+
+function WeaponSkins.applyDetails(state, entry, tool, skin, kind)
+	if kind == "Gun" then WeaponSkins.applyBeam(state, entry, entry.handle, skin) end
+	if skin.img and skin.img ~= "" then
+		entry.oldTexture, entry.newTexture = tool.TextureId, skin.img
+		tool.TextureId = skin.img
+		WeaponSkins.updateBackpack(state, entry.oldTexture, entry.newTexture, tool.Name)
+		state.context.environment.task.delay(0.5, function()
+			if state.tools[tool] == entry then WeaponSkins.updateBackpack(state, entry.oldTexture, entry.newTexture, tool.Name) end
+		end)
+	end
+	local item = state.weapons and state.weapons[entry.name]
+	if not item then return end
+	for _, property in {"ItemName", "Image", "Rarity"} do
+		local value = tool:GetAttribute(property)
+		if value == nil or item[property] == nil then continue end
+		table.insert(entry.restore, {tool, property, value, true})
+		pcall(tool.SetAttribute, tool, property, item[property])
+	end
+end
+
+local SKIN_HOLD_POSES = {
+	scope = {
+		LeftUpperArm = {0.6999797821044922, -0.20000147819519043, -0.29999542236328125, 0.5390002131462097, -0.8267107605934143, -0.16134372353553772, 0.19618839025497437, 0.3094998300075531, -0.9304428100585938, 0.819139838218689, 0.46985331177711487, 0.3290102183818817},
+		LeftLowerArm = {-1.1444091796875e-05, -0.070709228515625, -0.07071113586425781, 1.0000008344650269, -1.4603137969970703e-06, 2.302229404449463e-06, 5.662441253662109e-07, 0.8660311698913574, -0.49999353289604187, -2.1457672119140625e-06, 0.49999290704727173, 0.8660315275192261},
+		RightUpperArm = {-0.4000358581542969, -0.10000157356262207, 0.4000110626220703, 0.9659273028373718, -0.21201419830322266, 0.1484467089176178, 0.2588173747062683, 0.7912545204162598, -0.5540140867233276, -1.4744863108262507e-07, 0.5735567808151245, 0.8191657662391663},
+		RightLowerArm = {0, 0, -1.9073486328125e-06, 0.9997462034225464, -0.021542025730013847, 0.006755931302905083, 0.012158190831542015, 0.26157477498054504, -0.9651074409484863, 0.019023332744836807, 0.9649430513381958, 0.26177066564559937},
+		RightHand = {-1.9073486328125e-06, 1.9073486328125e-06, 5.7220458984375e-06, 0.9659274220466614, 0.022566180676221848, -0.25783130526542664, 0.066976398229599, 0.9404642581939697, 0.3332293629646301, 0.2500007748603821, -0.3391432762145996, 0.9069087505340576},
+	},
+}
+-- Gingerscope hold: gamitin yung local joint pose (client-only) imbes na AnimationTrack (nirereplicate sa ibang players)
+SKIN_HOLD_POSES["rbxassetid://15666234025"] = SKIN_HOLD_POSES.scope
+
+function WeaponSkins.animator(state)
+	local character = state.context.player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	return humanoid and humanoid:FindFirstChildOfClass("Animator")
+end
+
+function WeaponSkins.stopOriginalHold(state, entry, tool, skin)
+	local hold = tool:FindFirstChild("CustomHold")
+	if not hold or not hold:IsA("Animation") or hold.AnimationId == skin.hold then return end
+	local originalId = hold.AnimationId
+	local function stop()
+		local animator = WeaponSkins.animator(state)
+		if not animator then return end
+		for _, track in animator:GetPlayingAnimationTracks() do
+			if track.Animation and track.Animation.AnimationId == originalId then track:Stop(0) end
+		end
+	end
+	local environment = state.context.environment
+	table.insert(entry.connections, state.context.connect(tool.Equipped, function()
+		environment.task.delay(0.05, stop)
+		environment.task.delay(0.3, stop)
+	end))
+	if tool.Parent == state.context.player.Character then stop() end
+end
+
+function WeaponSkins.applyPose(state, entry, tool, pose)
+	local step
+	local function stop()
+		if step then step:Disconnect(); step = nil end
+	end
+	local function start()
+		if step then return end
+		local character = state.context.player.Character
+		if not character then return end
+		local joints = {}
+		for _, joint in character:GetDescendants() do
+			local part
+			if joint:IsA("Motor6D") then part = joint.Part1 end
+			if joint:IsA("AnimationConstraint") then part = joint.Attachment1 and joint.Attachment1.Parent end
+			if part and pose[part.Name] then joints[joint] = SkinModel.frame(state.context.environment, pose[part.Name]) end
+		end
+		entry.poseMotors = 0
+		for _ in joints do entry.poseMotors += 1 end
+		step = state.context.connect(state.context.runService.Stepped, function()
+			for joint, frame in joints do if joint.Parent then joint.Transform = frame end end
+		end)
+		table.insert(entry.connections, step)
+	end
+	table.insert(entry.connections, state.context.connect(tool.Equipped, start))
+	table.insert(entry.connections, state.context.connect(tool.Unequipped, stop))
+	if tool.Parent == state.context.player.Character then start() end
+end
+
+function WeaponSkins.playHold(state, entry, tool, animationId)
+	local animation = state.context.environment.Instance.new("Animation")
+	animation.AnimationId = animationId
+	local function play()
+		local animator = WeaponSkins.animator(state)
+		if not animator then return end
+		if not entry.track then
+			local ok, track = pcall(animator.LoadAnimation, animator, animation)
+			if ok then entry.track = track end
+		end
+		if entry.track then entry.track:Play() end
+	end
+	table.insert(entry.connections, state.context.connect(tool.Equipped, play))
+	table.insert(entry.connections, state.context.connect(tool.Unequipped, function() if entry.track then entry.track:Stop() end end))
+	if tool.Parent == state.context.player.Character then play() end
+end
+
+function WeaponSkins.applyHold(state, entry, tool, skin)
+	if not skin.hold then return end
+	WeaponSkins.stopOriginalHold(state, entry, tool, skin)
+	local pose = skin.hold and SKIN_HOLD_POSES[skin.hold]
+	entry.poseReached = pose and "joints" or "nojoints:" .. tostring(skin.hold)
+	if pose then WeaponSkins.applyPose(state, entry, tool, pose); return end
+	if skin.hold then WeaponSkins.playHold(state, entry, tool, skin.hold) end
+end
+
+function WeaponSkins.clearTool(state, tool)
+	local entry = state.tools[tool]
+	if not entry then return end
+	state.tools[tool] = nil
+	WeaponSkins.disconnect(entry)
+	if entry.handle then pcall(function() entry.handle.LocalTransparencyModifier = 0 end) end
+	if tool.Parent and entry.oldTexture ~= nil then
+		pcall(function() tool.TextureId = entry.oldTexture end)
+		WeaponSkins.updateBackpack(state, entry.newTexture, entry.oldTexture, tool.Name)
+	end
+end
+
+function WeaponSkins.watchTool(state, entry, tool)
+	table.insert(entry.connections, state.context.connect(tool.AncestryChanged, function()
+		if not tool.Parent then WeaponSkins.clearTool(state, tool) end
+	end))
+end
+
+function WeaponSkins.applyTool(state, tool)
+	local kind = WeaponSkins.toolType(state, tool)
+	if not kind then return end
+	local equipped = state.profile.Weapons.Equipped[kind]
+	local existing = state.tools[tool]
+	if existing and existing.name == equipped then
+		if not existing.visual or existing.visual.Parent and existing.visual:IsDescendantOf(tool) then return end
+	end
+	WeaponSkins.clearTool(state, tool)
+	local skin = equipped and state.DB[equipped]
+	local real = tool:GetAttribute("ItemID") or state.realName[kind]
+	if not state.enabled or not skin or equipped == real then return end
+
+	local context, environment = state.context, state.context.environment
+	local handle = tool:FindFirstChild("Handle") or tool:WaitForChild("Handle", 5)
+	if not handle or not tool.Parent or not state.enabled or state.profile.Weapons.Equipped[kind] ~= equipped then return end
+
+	local entry = {name = equipped, handle = handle, connections = {}, restore = {}}
+	state.tools[tool] = entry
+	WeaponSkins.applySounds(state, entry, tool, skin)
+	local data = skin.h or skin.d
+	local visual
+	if data then
+		visual = SkinModel.build(state.model, data, {skip = function(node)
+			return node.c == "Beam" and node.n == "CustomBeam" or node.c == "Sound"
+		end})
+	end
+	if state.tools[tool] ~= entry then if visual then visual:Destroy() end; return end
+	if not visual then
+		WeaponSkins.applyDetails(state, entry, tool, skin, kind)
+		WeaponSkins.applyHold(state, entry, tool, skin)
+		WeaponSkins.watchTool(state, entry, tool)
+		return
+	end
+
+	WeaponSkins.copyEffects(state, handle, visual, real)
+	visual.Name = "VH"
+	local offset = environment.CFrame.identity
+	if skin.g then
+		offset = tool.Grip * SkinModel.frame(environment, skin.g):Inverse()
+	else
+		local mount = WeaponSkins.mountFrame(state, kind) or environment.CFrame.identity
+		offset = mount * (skin.a1 and SkinModel.frame(environment, skin.a1) or environment.CFrame.identity):Inverse()
+	end
+	local weld = environment.Instance.new("Weld")
+	weld.Name, weld.Part0, weld.Part1, weld.C0, weld.Parent = "PulseGrip", handle, visual, offset, visual
+	visual.CFrame, visual.Parent, entry.visual = handle.CFrame * offset, handle, visual
+
+	local appearance, effects = {}, {}
+	local function capture(object)
+		if object:IsA("BasePart") or object:IsA("Decal") or object:IsA("Texture") then
+			appearance[object] = object.Transparency
+			object:SetAttribute("PulseBase", object.Transparency)
+		elseif isVisualEffect(object) and not object:IsA("Beam") then
+			effects[object] = object.Enabled
+			object:SetAttribute("PulseOn", object.Enabled)
+		end
+	end
+	capture(visual)
+	for _, object in visual:GetDescendants() do capture(object) end
+
+	local function updateVisibility()
+		local hidden = handle.Transparency >= 0.99
+		for object, transparency in appearance do if object.Parent then object.Transparency = hidden and 1 or transparency end end
+		for object, enabled in effects do if object.Parent then object.Enabled = enabled and not hidden end end
+	end
+	updateVisibility()
+	table.insert(entry.connections, context.connect(handle:GetPropertyChangedSignal("Transparency"), updateVisibility))
+	WeaponSkins.hide(state, entry, handle, true)
+	for _, object in handle:GetDescendants() do
+		if object == visual or object:IsDescendantOf(visual) then continue end
+		WeaponSkins.hide(state, entry, object, object:IsA("BasePart"))
+		if object:IsA("BasePart") and object.Name == "VH" and object.Parent == handle then
+			table.insert(entry.restore, {object, "Name", object.Name})
+			object.Name = "VHOff"
+		end
+	end
+	for _, child in tool:GetChildren() do
+		if child.Name == "Dual" then WeaponSkins.attachDual(state, entry, child) end
+	end
+	table.insert(entry.connections, context.connect(tool.ChildAdded, function(child)
+		if child.Name == "Dual" then environment.task.defer(function()
+			if state.tools[tool] == entry then WeaponSkins.attachDual(state, entry, child) end
+		end) end
+	end))
+	for _, child in context.workspace:GetChildren() do WeaponSkins.hideLinked(state, entry, child) end
+	table.insert(entry.connections, context.connect(context.workspace.ChildAdded, function(child)
+		if child.Name == "Handle" then environment.task.defer(function()
+			if state.tools[tool] == entry then WeaponSkins.hideLinked(state, entry, child) end
+		end) end
+	end))
+	WeaponSkins.applyDetails(state, entry, tool, skin, kind)
+	WeaponSkins.applyHold(state, entry, tool, skin)
+	WeaponSkins.watchTool(state, entry, tool)
+end
+
+function WeaponSkins.hideDisplay(entry, object)
+	if object:IsA("BasePart") or object:IsA("Decal") then
+		table.insert(entry.restore, {object, "Transparency", object.Transparency})
+		object.Transparency = 1
+	end
+	if isVisualEffect(object) then
+		table.insert(entry.restore, {object, "Enabled", object.Enabled})
+		object.Enabled = false
+	end
+	if object:IsA("BasePart") then
+		table.insert(entry.restore, {object, "LocalTransparencyModifier", object.LocalTransparencyModifier})
+		object.LocalTransparencyModifier = 1
+	end
+end
+
+function WeaponSkins.enforceHidden(entry)
+	for _, saved in entry.restore do
+		local object, property = saved[1], saved[2]
+		if not object.Parent then continue end
+		if property == "Enabled" then object.Enabled = false; continue end
+		if property == "Transparency" or property == "LocalTransparencyModifier" then object[property] = 1 end
+	end
+end
+
+function WeaponSkins.firstPerson(state)
+	local context, environment = state.context, state.context.environment
+	local character = context.player.Character
+	local head = character and character:FindFirstChild("Head")
+	local camera = context.workspace.CurrentCamera
+	if context.player.CameraMode == environment.Enum.CameraMode.LockFirstPerson then return 1 end
+	if camera and head and (camera.CFrame.Position - head.Position).Magnitude < 1.4 then return 1 end
+	local invisible = rawget(environment.getgenv(), "__pulseInvis")
+	if type(invisible) == "table" and invisible.active then return 0.5 end
+	return 0
+end
+
+function WeaponSkins.renderDisplays(state)
+	local transparency = WeaponSkins.firstPerson(state)
+	for _, entry in state.displays do
+		if entry.ltm ~= transparency then
+			entry.ltm = transparency
+			for _, part in entry.parts do if part.Parent then part.LocalTransparencyModifier = transparency end end
+			if entry.visual and entry.visual.Parent then
+				for _, object in entry.visual:GetDescendants() do
+					if not isVisualEffect(object) then continue end
+					local original = object:GetAttribute("PulseFpOff")
+					if transparency >= 1 then
+						if original == nil then object:SetAttribute("PulseFpOff", object.Enabled) end
+						object.Enabled = false
+						continue
+					end
+					if original ~= nil then object.Enabled = original; object:SetAttribute("PulseFpOff", nil) end
+				end
+			end
+		end
+		WeaponSkins.enforceHidden(entry)
+	end
+end
+
+function WeaponSkins.waitMount(state, kind, display, token)
+	local task = state.context.environment.task
+	for _ = 1, 60 do
+		if not display.Parent or state.displayTokens[kind] ~= token or not state.enabled then return nil end
+		local rigid = display:FindFirstChildWhichIsA("RigidConstraint")
+		if rigid and rigid.Attachment0 and rigid.Attachment1 then return rigid end
+		task.wait(0.1)
+	end
+	return nil
+end
+
+function WeaponSkins.claimDisplay(state, kind, display)
+	local parent = display.Parent or state.context.workspace
+	local newer = false
+	for _, object in parent:GetChildren() do
+		if object.Name ~= "PulseSkin" .. kind or object:GetAttribute("PulseOwner") == state.owner then continue end
+		if (object:GetAttribute("PulseBirth") or 0) > state.birth then
+			newer = true
+			continue
+		end
+		pcall(function() object:Destroy() end)
+	end
+	return not newer
+end
+
+function WeaponSkins.repairDisplays(state)
+	if not state.enabled or not state.ready then return end
+	local context, environment = state.context, state.context.environment
+	local character = context.player.Character
+	for _, kind in {"Knife", "Gun"} do
+		local equipped = state.profile.Weapons.Equipped[kind]
+		local reference = character and character:FindFirstChild("DisplayRef" .. kind)
+		local display = reference and reference.Value
+		local wanted = equipped and state.DB[equipped] and equipped ~= state.realName[kind]
+		if not wanted or not display or not display.Parent then continue end
+		if not WeaponSkins.claimDisplay(state, kind, display) then WeaponSkins.clearDisplay(state, kind); continue end
+		if state.repairing[kind] or environment.os.clock() <= 7 then continue end
+		local entry = state.displays[kind]
+		local visual = entry and entry.visual
+		local weld = visual and visual:FindFirstChild("PulseMount")
+		local valid = entry and entry.name == equipped and entry.display == display and visual and visual.Parent and weld
+			and (weld.Part0 == display or entry.mount and weld.Part0 == entry.mount and entry.mount.Parent)
+			and weld.Part1 == visual and weld.Enabled and (visual.Position - display.Position).Magnitude < 8
+		if valid then continue end
+		state.repairing[kind] = true
+		environment.task.spawn(function()
+			pcall(WeaponSkins.clearDisplay, state, kind)
+			pcall(WeaponSkins.applyDisplay, state, kind)
+			state.repairing[kind] = nil
+		end)
+	end
+	for tool, entry in state.tools do
+		if not tool.Parent or entry.visual and (not entry.visual.Parent or not entry.visual:IsDescendantOf(tool)) then
+			WeaponSkins.clearTool(state, tool)
+		end
+	end
+	WeaponSkins.refreshTools(state)
+end
+
+function WeaponSkins.applyDisplay(state, kind)
+	local context, environment = state.context, state.context.environment
+	local character = context.player.Character
+	local reference = character and character:FindFirstChild("DisplayRef" .. kind)
+	local display = reference and reference.Value
+	local equipped = state.profile.Weapons.Equipped[kind]
+	local existing = state.displays[kind]
+	if existing and existing.name == equipped and existing.display == display and existing.visual and existing.visual.Parent then return end
+	WeaponSkins.clearDisplay(state, kind)
+	local token = state.displayTokens[kind]
+	local skin = state.DB[equipped]
+	if not state.enabled or not skin or not skin.d or not display or not display.Parent then return end
+	if equipped == state.realName[kind] then return end
+	local rigid = WeaponSkins.waitMount(state, kind, display, token)
+	if not rigid or not WeaponSkins.claimDisplay(state, kind, display) then return end
+
+	local visual = SkinModel.build(state.model, skin.d, {skip = function(node)
+		return node.c == "Beam" and node.n == "CustomBeam"
+	end})
+	if not visual then return end
+	if token ~= state.displayTokens[kind] or not state.enabled or not display.Parent or context.player.Character ~= character
+		or state.profile.Weapons.Equipped[kind] ~= equipped then visual:Destroy(); return end
+	WeaponSkins.copyEffects(state, display, visual, state.realName[kind])
+	visual.Name = "PulseSkin" .. kind
+	visual:SetAttribute("PulseOwner", state.owner)
+	visual:SetAttribute("PulseBirth", state.birth)
+	local attachment = skin.a1 and SkinModel.frame(environment, skin.a1) or environment.CFrame.identity
+	local offset, mount = rigid.Attachment1.CFrame * attachment:Inverse(), display
+	visual.CFrame = mount.CFrame * offset
+	local weld = environment.Instance.new("Weld")
+	weld.Name, weld.Part0, weld.Part1, weld.C0 = "PulseMount", mount, visual, offset
+	weld.Parent, visual.Parent = visual, display.Parent or context.workspace
+	local parts = {visual}
+	for _, object in visual:GetDescendants() do
+		if object:IsA("BasePart") or object:IsA("Decal") then table.insert(parts, object) end
+	end
+	local entry = {name = equipped, display = display, visual = visual, mount = mount, parts = parts, ltm = -1, connections = {}, restore = {}}
+	state.displays[kind] = entry
+	WeaponSkins.hideDisplay(entry, display)
+	for _, object in display:GetDescendants() do WeaponSkins.hideDisplay(entry, object) end
+	table.insert(entry.connections, context.connect(display.DescendantAdded, function(object)
+		environment.task.defer(function()
+			if state.displays[kind] == entry then pcall(WeaponSkins.hideDisplay, entry, object) end
+		end)
+	end))
+	table.insert(entry.connections, context.connect(display.AncestryChanged, function()
+		if not display.Parent then environment.task.defer(function() pcall(WeaponSkins.applyDisplay, state, kind) end) end
+	end))
+end
+
+function WeaponSkins.refreshTools(state)
+	local player = state.context.player
+	for _, container in {player:FindFirstChildOfClass("Backpack"), player.Character} do
+		if not container then continue end
+		for _, tool in container:GetChildren() do
+			if WeaponSkins.toolType(state, tool) then state.context.environment.task.spawn(function() pcall(WeaponSkins.applyTool, state, tool) end) end
+		end
+	end
+end
+
+function WeaponSkins.refresh(state)
+	if not state.ready then return end
+	for _, kind in {"Knife", "Gun"} do
+		state.context.environment.task.spawn(function() pcall(WeaponSkins.applyDisplay, state, kind) end)
+	end
+	WeaponSkins.refreshTools(state)
+end
+
+function WeaponSkins.equip(state, key)
+	if not state.ready then return end
+	local skin = state.DB[key]
+	if not skin or (skin.t ~= "Knife" and skin.t ~= "Gun") then return end
+	local kind = skin.t
+	state.profile.Weapons.Equipped[kind] = key
+	pcall(function() state.equipService.EquippedChanged:Fire(kind, key) end)
+	WeaponSkins.refresh(state)
+end
+
+function WeaponSkins.resetSlot(state, kind)
+	local original = state.realName[kind]
+	if not original or not state.ready then return end
+	state.profile.Weapons.Equipped[kind] = original
+	pcall(function() state.equipService.EquippedChanged:Fire(kind, original) end)
+	WeaponSkins.refresh(state)
+end
+
+function WeaponSkins.setEnabled(state, enabled)
+	state.enabled = not not enabled
+	if not state.enabled then
+		for kind in state.displays do WeaponSkins.clearDisplay(state, kind) end
+		for tool in state.tools do WeaponSkins.clearTool(state, tool) end
+		return
+	end
+	WeaponSkins.refresh(state)
+end
+
+function WeaponSkins.watchCharacter(state, character)
+	if not character then return end
+	local context, environment = state.context, state.context.environment
+	context.connect(character.ChildAdded, function(child)
+		if WeaponSkins.toolType(state, child) then environment.task.spawn(function() pcall(WeaponSkins.applyTool, state, child) end) end
+		if child:IsA("ObjectValue") and child.Name:find("^DisplayRef") then
+			local kind = child.Name:sub(11)
+			environment.task.delay(0.3, function() pcall(WeaponSkins.applyDisplay, state, kind) end)
+			context.connect(child.Changed, function() environment.task.delay(0.3, function() pcall(WeaponSkins.applyDisplay, state, kind) end) end)
+		end
+	end)
+	for _, kind in {"Knife", "Gun"} do
+		local reference = character:FindFirstChild("DisplayRef" .. kind)
+		if reference then
+			context.connect(reference.Changed, function() environment.task.delay(0.3, function() pcall(WeaponSkins.applyDisplay, state, kind) end) end)
+		end
+	end
+	WeaponSkins.refresh(state)
+end
+
+local ThrownSkins = {}
+
+function ThrownSkins.signature(part)
+	if part:IsA("MeshPart") then return part.MeshId .. "|" .. part.TextureID end
+	local mesh = part:FindFirstChildWhichIsA("SpecialMesh")
+	return mesh and mesh.MeshId .. "|" .. mesh.TextureId or ""
+end
+
+function ThrownSkins.cloneVisual(state, part, source)
+	local visual = source:Clone()
+	local weld = visual:FindFirstChild("PulseGrip")
+	local offset = weld and weld.C0 or state.context.environment.CFrame.identity
+	if weld then weld.Part0, weld.Part1 = part, visual end
+	WeaponSkins.restoreVisual(visual)
+	local objects = visual:GetDescendants()
+	table.insert(objects, visual)
+	for _, object in objects do
+		if object:IsA("BasePart") or object:IsA("Decal") then pcall(function() object.LocalTransparencyModifier = 0 end) end
+	end
+	visual.CFrame, visual.Parent = part.CFrame * offset, part
+	return visual
+end
+
+function ThrownSkins.hide(part, visual)
+	part.LocalTransparencyModifier = 1
+	part:GetPropertyChangedSignal("LocalTransparencyModifier"):Connect(function()
+		if part.LocalTransparencyModifier ~= 1 then part.LocalTransparencyModifier = 1 end
+	end)
+	for _, object in part:GetDescendants() do
+		if object == visual or object:IsDescendantOf(visual) then continue end
+		if isVisualEffect(object) then object.Enabled = false; continue end
+		if object:IsA("Decal") or object:IsA("Texture") then object.LocalTransparencyModifier = 1 end
+	end
+end
+
+function ThrownSkins.capture(state, projectile)
+	local context, environment = state.context, state.context.environment
+	local link = projectile:WaitForChild("HandleLink", 3)
+	local handle = link and link.Value
+	if not handle or state.alive == false then return end
+
+	local character = context.player.Character
+	local backpack = context.player:FindFirstChildOfClass("Backpack")
+	if character and handle:IsDescendantOf(character) or backpack and handle:IsDescendantOf(backpack) then
+		state.lastThrow = environment.os.clock()
+	end
+	local entry
+	for _, tool in state.tools do if tool.handle == handle then entry = tool end end
+	if not entry or not entry.visual then return end
+
+	local blade = projectile:FindFirstChild("BladePosition")
+	local directionValue = projectile:FindFirstChild("ThrowDirection")
+	local direction = directionValue and directionValue:IsA("Vector3Value") and directionValue.Value or nil
+	local attribute = projectile:GetAttribute("Direction")
+	if environment.typeof(attribute) == "Vector3" and attribute.Magnitude > 0 then direction = attribute end
+	table.insert(state.throws, {time = environment.os.clock(), origin = blade and blade:IsA("BasePart") and blade.Position or handle.Position,
+		direction = direction and direction.Magnitude > 0 and direction.Unit or nil, signature = ThrownSkins.signature(handle), template = entry.visual:Clone()})
+
+	local knife = projectile:WaitForChild("KnifeVisual", 3)
+	if not knife or state.alive == false then return end
+	local visual = knife:FindFirstChild("VH") or ThrownSkins.cloneVisual(state, knife, entry.visual)
+	WeaponSkins.restoreVisual(visual)
+	knife.Transparency = 1
+	pcall(function() knife.LocalTransparencyModifier = 1 end)
+	for _, object in knife:GetDescendants() do
+		if object == visual or object:IsDescendantOf(visual) then continue end
+		if object:IsA("Decal") or object:IsA("Texture") then pcall(function() object.LocalTransparencyModifier = 1 end) end
+	end
+end
+
+function ThrownSkins.match(state, part)
+	local now = state.context.environment.os.clock()
+	local signature = ThrownSkins.signature(part)
+	local best, bestThrow
+	for index = #state.throws, 1, -1 do
+		local throw = state.throws[index]
+		if now - throw.time > 6 then
+			throw.template:Destroy()
+			table.remove(state.throws, index)
+			continue
+		end
+		if throw.signature ~= signature then continue end
+		local displacement = part.Position - throw.origin
+		local distance = displacement.Magnitude * 0.05
+		if throw.direction then
+			local along = displacement:Dot(throw.direction)
+			distance = along > -3 and (displacement - throw.direction * along).Magnitude or math.huge
+		end
+		if distance < 5 and (not best or distance < best) then best, bestThrow = distance, throw end
+	end
+	if not bestThrow then return false end
+	table.remove(state.throws, table.find(state.throws, bestThrow))
+	local template = bestThrow.template
+	local visual = ThrownSkins.cloneVisual(state, part, template)
+	template:Destroy()
+	ThrownSkins.hide(part, visual)
+	return true
+end
+
+function ThrownSkins.applyStuck(state, part)
+	if part:FindFirstChild("VH") or ThrownSkins.match(state, part) then return true end
+	if state.context.environment.os.clock() - state.lastThrow >= 4 then return false end
+	for tool, entry in state.tools do
+		if WeaponSkins.toolType(state, tool) ~= "Knife" or not entry.visual or not entry.visual.Parent or not entry.handle then continue end
+		if ThrownSkins.signature(part) ~= ThrownSkins.signature(entry.handle) then continue end
+		ThrownSkins.hide(part, ThrownSkins.cloneVisual(state, part, entry.visual))
+		return true
+	end
+	return false
+end
+
+function ThrownSkins.install(state)
+	local context, environment = state.context, state.context.environment
+	state.throws, state.pendingThrows, state.lastThrow = {}, {}, 0
+	context.connect(context.collection:GetInstanceAddedSignal("ThrowingKnife"), function(projectile)
+		environment.task.spawn(function() pcall(ThrownSkins.capture, state, projectile) end)
+	end)
+	context.connect(context.workspace.ChildAdded, function(part)
+		if state.enabled and part.Name == "StuckKnife" and part:IsA("BasePart") then
+			table.insert(state.pendingThrows, {part = part, time = environment.os.clock()})
+		end
+	end)
+	environment.task.spawn(function()
+		while state.alive and context.isAlive() do
+			local now = environment.os.clock()
+			for index = #state.pendingThrows, 1, -1 do
+				local pending = state.pendingThrows[index]
+				if not pending.part.Parent or now - pending.time > 3 then table.remove(state.pendingThrows, index); continue end
+				local ok, applied = pcall(ThrownSkins.applyStuck, state, pending.part)
+				if ok and applied then table.remove(state.pendingThrows, index) end
+			end
+			environment.task.wait(0.05)
+		end
+		for _, throw in state.throws do pcall(function() throw.template:Destroy() end) end
+	end)
+end
+
+function WeaponSkins.load(state)
+	local context, environment = state.context, state.context.environment
+	local database = context.http:JSONDecode(SKINS_DB_JSON)
+	if type(database) ~= "table" then return end
+	for key, entry in database do if type(entry) ~= "table" then database[key] = nil end end
+
+	local storage = context.storage
+	local sync = environment.require(storage:WaitForChild("Database"):WaitForChild("Sync"))
+	local profile = environment.require(storage:WaitForChild("Modules"):WaitForChild("ProfileData"))
+	local equip = environment.require(storage:WaitForChild("ClientServices"):WaitForChild("EquipService"))
+	if not state.alive or not context.isAlive() then return end
+
+	state.DB, state.weapons, state.profile, state.equipService = database, sync.Weapons, profile, equip
+	state.realName.Knife = profile.Weapons.Equipped.Knife
+	state.realName.Gun = profile.Weapons.Equipped.Gun
+	state.ready = true
+	if context.collection and context.workspace then ThrownSkins.install(state) end
+
+	-- Client-side equip selection only; no fake inventory entries or trade hooks.
+	WeaponSkins.equip(state, "Turkey2023")
+	WeaponSkins.equip(state, "Gingerscope")
+
+	pcall(function()
+		context.connect(equip.EquippedChanged.Event, function(kind)
+			if kind == "Knife" or kind == "Gun" then environment.task.defer(function()
+				if state.alive then WeaponSkins.refresh(state) end
+			end) end
+		end)
+	end)
+	local backpack = context.player:FindFirstChildOfClass("Backpack") or context.player:WaitForChild("Backpack", 10)
+	if backpack then
+		context.connect(backpack.ChildAdded, function(tool)
+			if WeaponSkins.toolType(state, tool) then environment.task.spawn(function() pcall(WeaponSkins.applyTool, state, tool) end) end
+		end)
+	end
+	context.connect(context.player.CharacterAdded, function(character)
+		environment.task.wait(0.5)
+		WeaponSkins.watchCharacter(state, character)
+	end)
+	if context.player.Character then WeaponSkins.watchCharacter(state, context.player.Character) end
+	WeaponSkins.refresh(state)
+	environment.task.spawn(function()
+		while state.alive and context.isAlive() do
+			environment.task.wait(1)
+			if state.alive and context.isAlive() then pcall(WeaponSkins.repairDisplays, state) end
+		end
+	end)
+end
+
+function WeaponSkins.install(context)
+	local environment, globals = context.environment, context.environment.getgenv()
+	for _, name in {"__pulseWeaponSkins", "__pulseSkinChanger"} do
+		local previous = globals[name]
+		if previous and previous.destroy then pcall(previous.destroy); globals[name] = nil end
+	end
+	local connections, originalConnect = {}, context.connect
+	context = table.clone(context)
+	context.connect = function(signal, callback)
+		local connection = originalConnect(signal, callback)
+		table.insert(connections, connection)
+		return connection
+	end
+	local state = {
+		context = context, DB = {}, weapons = {}, realName = {},
+		displays = {}, displayTokens = {}, tools = {}, conns = connections,
+		repairing = {}, enabled = true, alive = true, ready = false,
+		model = {context = context, meshes = {}, loading = {}},
+	}
+	state.owner = context.http:GenerateGUID(false)
+	state.birth = context.workspace:GetServerTimeNow()
+	if context.runService and context.runService.RenderStepped then
+		context.connect(context.runService.RenderStepped, function()
+			if state.alive and next(state.displays) then pcall(WeaponSkins.renderDisplays, state) end
+		end)
+	end
+	state.equip = function(key) WeaponSkins.equip(state, key) end
+	state.resetSlot = function(kind) WeaponSkins.resetSlot(state, kind) end
+	state.reset = function()
+		WeaponSkins.resetSlot(state, "Knife")
+		WeaponSkins.resetSlot(state, "Gun")
+	end
+	state.setEnabled = function(value) WeaponSkins.setEnabled(state, value) end
+	state.equipped = function(kind) return state.ready and state.profile.Weapons.Equipped[kind] or nil end
+	state.active = function(kind)
+		local current = state.equipped(kind)
+		return current and state.DB[current] and current ~= state.realName[kind] and current or nil
+	end
+	state.knifeTargets = function()
+		local result, display = {}, state.displays.Knife
+		if display and display.visual and display.visual.Parent then result.display = display.visual end
+		for tool, entry in state.tools do
+			if WeaponSkins.toolType(state, tool) == "Knife" and entry.visual and entry.visual.Parent then result.handle = entry.visual end
+		end
+		return result
+	end
+	state.destroy = function()
+		if not state.alive then return end
+		state.alive = false
+		for _, connection in connections do pcall(function() connection:Disconnect() end) end
+		WeaponSkins.setEnabled(state, false)
+		if state.ready then
+			for _, kind in {"Knife", "Gun"} do
+				local original = state.realName[kind]
+				if original then
+					state.profile.Weapons.Equipped[kind] = original
+					pcall(function() state.equipService.EquippedChanged:Fire(kind, original) end)
+				end
+			end
+		end
+		for _, throw in state.throws or {} do pcall(function() throw.template:Destroy() end) end
+		for _, mesh in state.model.meshes do pcall(function() mesh:Destroy() end) end
+	end
+	globals.__pulseWeaponSkins = state
+	globals.__pulseSkinChanger = {state = state, destroy = state.destroy}
+	environment.task.spawn(function()
+		local ok, raised = pcall(WeaponSkins.load, state)
+		if not ok then state.lastError = tostring(raised) end
+	end)
+	return state, state.destroy
+end
+
+-- Executor environment (minimal globals used by the visual-only skin renderer).
+local host = getfenv()
+local hostGlobal = type(host.getgenv) == "function" and host.getgenv() or host
+
+local function lookup(name)
+	local value = host[name]
+	if value == nil then return hostGlobal[name] end
+	return value
+end
+
+local function createEnvironment()
+	local environment = {}
+	for name in string.gmatch([[
+		assert error pcall xpcall pairs ipairs next select tonumber tostring type typeof
+		rawget rawequal unpack print warn string table math os task
+		Enum Instance Color3 Vector3 CFrame NumberRange NumberSequence NumberSequenceKeypoint
+		ColorSequence ColorSequenceKeypoint
+	]], "%S+") do
+		environment[name] = lookup(name)
+	end
+	environment.getgenv = function() return hostGlobal end
+	environment.game = game
+	environment.workspace = game:GetService("Workspace")
+	environment.require = function(module)
+		assert(typeof(module) == "Instance" and module:IsA("ModuleScript"), "Expected a ModuleScript")
+		return require(module)
+	end
+	return environment
+end
+
+-- Start.
+if not game:IsLoaded() then game.Loaded:Wait() end
+local previous = hostGlobal.__pulseSkinChanger
+if type(previous) == "table" and previous.destroy then pcall(previous.destroy) end
+
+local environment = createEnvironment()
+local players = game:GetService("Players")
+local player = players.LocalPlayer
+while not player do
+	players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+	player = players.LocalPlayer
+end
+
+local destroyed = false
+local connections = {}
+local function connect(signal, callback)
+	local connection = signal:Connect(callback)
+	table.insert(connections, connection)
+	return connection
+end
+
+local state, stopWeaponSkins = WeaponSkins.install({
+	environment = environment,
+	player = player,
+	collection = game:GetService("CollectionService"),
+	insertService = game:GetService("InsertService"),
+	storage = game:GetService("ReplicatedStorage"),
+	workspace = game:GetService("Workspace"),
+	http = game:GetService("HttpService"),
+	runService = game:GetService("RunService"),
+	connect = connect,
+	isAlive = function() return not destroyed end,
+})
+
+return state
